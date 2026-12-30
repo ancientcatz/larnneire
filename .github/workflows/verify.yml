@@ -20,7 +20,8 @@ jobs:
           java-version: '21'
       - run: scripts/setup.sh
       - name: Install offline asset test dependencies
-        run: python3 -m pip install --only-binary=:all: --target .local/assetpy -r scripts/asset-tools.txt
+        run: |
+          python3 -m pip install --only-binary=:all: --target .local/assetpy -r scripts/asset-tools.txt
       - run: scripts/check.sh
       - name: Exercise Vulkan shader readback and reject non-Turnip fallback
         run: |
