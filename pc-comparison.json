@@ -1,0 +1,91 @@
+{
+  "baseline": {
+    "PlayerSettings": {
+      "productName": "Elin",
+      "bundleVersion": "0.23.362.1",
+      "m_MTRendering": true,
+      "androidUseSwappy": false
+    },
+    "BuildSettings": {
+      "m_Version": "2021.3.45f2",
+      "m_GraphicsAPIs": [
+        21,
+        11
+      ]
+    },
+    "content": {
+      "files": 2255,
+      "bytes": 840811366,
+      "treeSHA256": "2c2c4d3a5f0c350d94948918715d5424b7c946ff1c83dbd0420d19eb0abc394d"
+    },
+    "level0Bindings": 260
+  },
+  "comparisons": [
+    {
+      "PlayerSettings": {
+        "productName": "Elin",
+        "bundleVersion": "0.23.362.1",
+        "m_MTRendering": true,
+        "androidUseSwappy": false
+      },
+      "BuildSettings": {
+        "m_Version": "2021.3.45f2",
+        "m_GraphicsAPIs": [
+          2
+        ]
+      },
+      "content": {
+        "files": 2255,
+        "bytes": 840811366,
+        "treeSHA256": "2c2c4d3a5f0c350d94948918715d5424b7c946ff1c83dbd0420d19eb0abc394d"
+      },
+      "level0Bindings": 260,
+      "contentDelta": {
+        "same": 2255,
+        "sameBytes": 840811366,
+        "changed": 0,
+        "removed": 0,
+        "added": 0
+      },
+      "level0Delta": {
+        "sharedObjectIDs": 260,
+        "sharedScriptOccurrences": 260,
+        "sameScriptIDAtObjectID": 0,
+        "sameScriptIdentityAtObjectID": 257
+      }
+    },
+    {
+      "PlayerSettings": {
+        "productName": "Elin",
+        "bundleVersion": "0.23.365.0",
+        "m_MTRendering": true,
+        "androidUseSwappy": false
+      },
+      "BuildSettings": {
+        "m_Version": "2021.3.45f2",
+        "m_GraphicsAPIs": [
+          2
+        ]
+      },
+      "content": {
+        "files": 2256,
+        "bytes": 840876831,
+        "treeSHA256": "f43b9f7dd79fd369f2f6f377828ab1568be5da0134615cb90954a7ce140f1ee9"
+      },
+      "level0Bindings": 260,
+      "contentDelta": {
+        "same": 2150,
+        "sameBytes": 588395982,
+        "changed": 105,
+        "removed": 0,
+        "added": 1
+      },
+      "level0Delta": {
+        "sharedObjectIDs": 260,
+        "sharedScriptOccurrences": 260,
+        "sameScriptIDAtObjectID": 0,
+        "sameScriptIdentityAtObjectID": 257
+      }
+    }
+  ]
+}
