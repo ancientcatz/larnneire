@@ -6,7 +6,7 @@ See the [subsequent PC comparison](pc-comparison.md) for matching-version eviden
 
 ## Sample and scope
 
-User-supplied GoFile sample, inspected offline on 2026-12-30. No installation or execution. Name and size match the earlier Quark listing, which alone does not establish identical bytes. No sender checksum or original PC release was provided. No source, assets, tokens or binaries from the sample belong in Git.
+User-supplied GoFile sample, inspected offline on 2026-12-30. No installation or execution. No sender checksum or original PC release was provided. No source, assets, tokens or binaries from the sample belong in Git.
 
 |Evidence|Result|
 |---|---|
