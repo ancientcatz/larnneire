@@ -1,0 +1,53 @@
+name: Verify
+on:
+  push:
+    branches: [dev, main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: scripts/setup.sh
+      - name: Install offline asset test dependencies
+        run: python3 -m pip install --only-binary=:all: --target .local/assetpy -r scripts/asset-tools.txt
+      - run: scripts/check.sh
+      - name: Exercise Vulkan shader readback and reject non-Turnip fallback
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers
+          scripts/vulkan-test.sh
+      - run: scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics
+          path: |
+            out/larnneire-linux-amd64.tar*
+            out/larnneire.apk
+            out/SHA256SUMS
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    needs: test
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: diagnostics
+      - name: Draft CLI release only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c larnneire-linux-amd64.tar.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes larnneire-linux-amd64.tar*

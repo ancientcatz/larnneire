@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.ancientcatz.larnneire" android:versionCode="4" android:versionName="0.4-probe">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="33"/>
+    <application android:label="Larnneire" android:allowBackup="false"
+        android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".Main" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".Probe" android:exported="false" android:process=":probe"/>
+        <activity android:name=".GlProbe" android:exported="false" android:process=":glprobe"/>
+        <activity android:name=".DriverProbe" android:exported="false" android:process=":driverprobe"/>
+        <activity android:name=".NoiseProbe" android:exported="false" android:process=":noiseprobe"/>
+    </application>
+</manifest>

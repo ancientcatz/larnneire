@@ -1,0 +1,20 @@
+[
+  {
+    "version": "0.23.362.1",
+    "unity": "2021.3.45f2",
+    "content": {
+      "files": 2255,
+      "bytes": 840811366,
+      "treeSHA256": "2c2c4d3a5f0c350d94948918715d5424b7c946ff1c83dbd0420d19eb0abc394d"
+    }
+  },
+  {
+    "version": "0.23.365.0",
+    "unity": "2021.3.45f2",
+    "content": {
+      "files": 2256,
+      "bytes": 840876831,
+      "treeSHA256": "f43b9f7dd79fd369f2f6f377828ab1568be5da0134615cb90954a7ce140f1ee9"
+    }
+  }
+]

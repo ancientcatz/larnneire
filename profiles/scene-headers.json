@@ -1,0 +1,12 @@
+[
+  {
+    "identity": ["Elin.dll", "", "WorldInspector"],
+    "owner": ["Editor", "World Inspector"],
+    "unity": "2021.3.45f2",
+    "sourcePlatform": 19,
+    "targetPlatform": 13,
+    "scriptID": "28a4f14206446d9ce055846a49f0c7a7",
+    "sourceLayout": "8ed4b0932678fc7b50dda42f67e0ae0c",
+    "targetLayout": "3cb3e3ecc88f04307f7704e2e5210f41"
+  }
+]

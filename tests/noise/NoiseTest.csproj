@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../donor/Assets/Noise.cs" />
+    <Compile Include="../../donor/Assets/AotSmoke.cs" />
+    <Compile Include="../../donor/Assets/Profile.cs" />
+    <Compile Include="../../donor/Assets/NoiseBindings.cs" />
+    <Compile Include="../../donor/Assets/NoiseSmoke.cs" />
+  </ItemGroup>
+</Project>
