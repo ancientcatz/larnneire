@@ -14,7 +14,7 @@ Both graphics APIs reported build 43fc279f3a, I58833f8ed4 dated 2023-03-24. Vulk
 
 Both 64×64 seed-1337 grids hashed to `b19cf5476db187a1bbe998294648da0a4e7983c7d7690d75f2aab05b59a24ad1`. Use this for comparison with the [donor](donor.md) on this phone and plugin build. The Linux x86-64 digest differs. This merits a numerical comparison before relying on cross-platform world generation. The hashes alone cannot reveal the magnitude or cause of differences.
 
-Times include library loading and different validation work. They cannot rank renderers or estimate game FPS, memory or thermal stability. Use system GLES as the first donor smoke test because it already returned a pixel. Keep system Vulkan as a candidate. Next validate a graphics queue, image clear and readback, then surface presentation and Unity shaders. Test Turnip separately with a trusted compatible build before considering an override.
+Times include library loading and different validation work. They cannot rank renderers or estimate game FPS, memory or thermal stability. Use system GLES as the first donor smoke test because it already returned a pixel. Keep system Vulkan as a candidate. The 0.4 results below cover offscreen drawing and readback. Surface presentation and Unity shaders remain open. Test Turnip separately with a trusted compatible build before considering an override.
 
 ## Vulkan 0.4 acceptance test
 
@@ -31,14 +31,26 @@ After full setup on Debian or Ubuntu, run the host test on the CPU.
     sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
     VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation scripts/vulkan-test.sh
 
-The script selects the installed Lavapipe ICD by default. The second call intentionally asks for Turnip while supplying the same software driver. Its rejection is the expected negative test. On Debian 13, Mesa 25.0.7 Lavapipe passed three consecutive draws with zero mismatches and no Khronos validation errors. A separate deliberately altered shader moved one color boundary by a pixel and produced exactly 64 mismatches. Driver archive JVM tests passed. No Adreno hardware, KGSL, Android loader, presentation or Unity rendering was exercised on Linux. No device results for 0.4 yet.
+The script selects the installed Lavapipe ICD by default. The second call intentionally asks for Turnip while supplying the same software driver. Its rejection is the expected negative test. On Debian 13, Mesa 25.0.7 Lavapipe passed three consecutive draws with zero mismatches and no Khronos validation errors. A separate deliberately altered shader moved one color boundary by a pixel and produced exactly 64 mismatches. Driver archive JVM tests passed. No Adreno hardware, KGSL, Android loader, presentation or Unity rendering was exercised on Linux.
+
+## Device results for 0.4
+
+The user reported one run per probe on 2026-12-30 at 15:54 UTC on the Xiaomi 220333QAG (SM6225, Android 13, SDK 33). The Adreno 610 driver build matches the 0.3 baseline.
+
+| Probe | Elapsed | Result |
+|---|---:|---|
+| System GLES 3.2 | 55 ms | Red 255, GL error 0. All 32 pixels passed ETC2 sampling and the BGRA channel swap. |
+| System Vulkan 1.1.128 | 107 ms | Queue 0 rendered the offscreen grid with 0 mismatches in 4,096 pixels. Pipeline creation took 31,709 µs. |
+| ARM64 NEON | 11 ms | The 64×64 seed-1337 grid repeated successfully. The full digest matched both 0.3 runs above. |
+
+The Vulkan driver advertised swapchain support. The test did not present a frame. The two graphics tests use different workloads, so these times cannot establish which renderer is faster. Unity rendering and custom drivers remain untested.
 
 ## Driver candidates
 
 |Path|Evidence|Decision on fog|
 |---|---|---|
-|System GLES 3|EGL pbuffer clear and red pixel readback in probe|First compatibility test. Requires GLES variants in a real build|
-|System Vulkan|Probe requests Vulkan 1.1, enumerates device properties/extensions. [Android loader](https://source.android.com/docs/core/graphics/implement-vulkan) lives at /system/lib64/libvulkan.so on ARM64|Test second. Check swapchain and eventual donor requirements|
+|System GLES 3|ETC2 shader passed 32/32 pixels on the phone|First compatibility test. Requires GLES variants in a real build|
+|System Vulkan|Offscreen shader passed 4,096/4,096 pixels. [Android loader](https://source.android.com/docs/core/graphics/implement-vulkan) lives at /system/lib64/libvulkan.so on ARM64|Test second. Check presentation and Unity requirements|
 |Mesa Turnip|[Freedreno](https://docs.mesa3d.org/drivers/freedreno.html) describes Vulkan 1.3 for 6xx. [Device table](https://github.com/chaotic-cx/mesa-mirror/blob/f31412a27a9ffe69ea54b7d2c1c8a3651e1ab39d/src/freedreno/common/freedreno_devices.py#L286) includes GPUId(610), gen1_low, 132 KiB GMEM, one CCU|Source candidate only. No inferred API level on MIUI|
 |[MrPurple666](https://github.com/MrPurple666/purple-turnip/releases)|Unified 24.0.0-devel T-Alpha-12 notes claim merged A610 support, Android 11+, experimental. T31v2 release exists. No repo license identified|Historical candidate only. No firmware or build-specific certification|
 |[K11MCH1](https://github.com/K11MCH1/AdrenoToolsDrivers/releases)|Binary builds. No explicit A610 evidence from latest 50 release descriptions reviewed. No repo license detected|Hold pending per-build evidence|
