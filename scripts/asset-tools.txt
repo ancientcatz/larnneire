@@ -4,3 +4,4 @@ etcpak==0.9.15
 texture2ddecoder==1.0.6
 lz4==4.4.5
 TypeTreeGeneratorAPI==0.0.10 ; platform_system == "Linux" and platform_machine == "x86_64"
+PyYAML==6.0.3

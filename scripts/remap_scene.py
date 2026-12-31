@@ -28,18 +28,36 @@ class Binding:
     script_id: bytes = b""
     properties: bytes = b""
     execution_order: int = 0
+    active: bool = True
+    enabled: bool = True
 
 
 HEADER_RULES = json.loads((Path(__file__).resolve().parents[1] /
                            "profiles/scene-headers.json").read_text())
 
 
+def layout_issues(a, b):
+    """Path IDs may move. Script identity and per-build hashes need separate checks."""
+    issues = []
+    if a.identity != b.identity:
+        issues.append("identity")
+    if (not a.script_id or len(a.script_id) != 16 or not any(a.script_id)
+            or a.script_id != b.script_id):
+        issues.append("script-id")
+    for side, item in (("source", a), ("target", b)):
+        if (not item.layout or len(item.layout) != 16 or not any(item.layout)
+                or item.layout != item.properties):
+            issues.append(side + "-properties")
+    if a.layout != b.layout:
+        issues.append("layout")
+    return issues
+
+
 def header_rule(sf, tf, a, b):
     """Only verified header-only instances can use the target's type metadata."""
     if (a.payload != hashlib.sha256(b"").digest() or a.payload != b.payload or
-            a.layout != a.properties or b.layout != b.properties or
-            not a.script_id or a.script_id != b.script_id or a.identity != b.identity or
-            a.owner != b.owner or a.execution_order != b.execution_order or
+            layout_issues(a, b) != ["layout"] or a.owner != b.owner or
+            a.execution_order != b.execution_order or
             sf.unity_version != tf.unity_version):
         return False
     return any((tuple(r["identity"]), tuple(r["owner"]), r["unity"], r["sourcePlatform"],
@@ -128,11 +146,12 @@ def read_scene(level, managers):
         if obj.type.name == "MonoScript":
             t = obj.read()
             scripts[obj.path_id] = t
-    owners, names, parents, geometry = {}, {}, {}, {}
+    owners, names, parents, geometry, active = {}, {}, {}, {}, {}
     for obj in sf.objects.values():
         if obj.type.name == "GameObject":
             go = obj.read()
             names[obj.path_id] = go.m_Name
+            active[obj.path_id] = bool(go.m_IsActive)
             for item in go.m_Component:
                 ref = item.component
                 if ref.m_FileID or ref.m_PathID in owners:
@@ -165,7 +184,7 @@ def read_scene(level, managers):
             owner = owners[father]
             if parents[owner][0] != father:
                 raise ValueError("parent is not a transform")
-        return tuple(reversed(path))
+        return tuple(reversed(path)), all(active[i] for i in seen)
 
     result = []
     used = set()
@@ -195,10 +214,12 @@ def read_scene(level, managers):
         script = scripts[ref.m_PathID]
         properties = bytes(getattr(script.m_PropertiesHash, f"bytes_{i}_") for i in range(16))
         identity = (script.m_AssemblyName, script.m_Namespace, script.m_ClassName)
-        result.append(Binding(obj.path_id, hierarchy(owner), identity,
+        path, in_hierarchy = hierarchy(owner)
+        result.append(Binding(obj.path_id, path, identity,
                               obj.serialized_type.old_type_hash, ref.m_PathID,
                               geometry.get(owner, ()), payload,
-                              obj.serialized_type.script_id, properties, script.m_ExecutionOrder))
+                              obj.serialized_type.script_id, properties, script.m_ExecutionOrder,
+                              in_hierarchy, bool(mb.m_Enabled)))
     if len(used) != len(sf.script_types):
         raise ValueError("unresolved script table entries")
     return sf, result
@@ -248,6 +269,12 @@ def preserve_padding(original, baseline, changed):
     return original[:48] + changed[48:size]
 
 
+def order_changes(pairs):
+    return [dict(identity=a.identity, component=a.component, targetComponent=b.component,
+                 source=a.execution_order, target=b.execution_order)
+            for a, b in pairs if a.execution_order != b.execution_order]
+
+
 def run(original, target, output=None, binding_map=None):
     from dataclasses import replace
     left, right = load(original), load(target)
@@ -256,13 +283,19 @@ def run(original, target, output=None, binding_map=None):
     if sf.unity_version != tf.unity_version:
         raise ValueError("engine mismatch")
     pairs = match(src, dst)
-    mismatches = [(a, b) for a, b in pairs if a.layout != b.layout or not any(a.layout)]
+    mismatches = [(a, b) for a, b in pairs if layout_issues(a, b)]
     resolved = {a.component for a, b in mismatches if project_header(sf, tf, a, b)}
     conflicts = sorted({a.identity for a, _ in mismatches if a.component not in resolved})
-    report = dict(unity=sf.unity_version, components=len(pairs),
+    orders = order_changes(pairs)
+    if orders and (output or binding_map):
+        raise ValueError("write blocked by script execution order differences")
+    report = dict(unity=sf.unity_version, components=len(pairs), executionOrderChanges=orders,
                   changedComponentIDs=sum(a.component != b.component for a, b in pairs),
                   changedScriptIDs=sum(a.script != b.script for a, b in pairs),
                   scripts=len({a.script for a, _ in pairs}), layoutConflicts=conflicts,
+                  conflictDetails=[dict(component=a.component, targetComponent=b.component,
+                                        identity=a.identity, reasons=layout_issues(a, b))
+                                   for a, b in mismatches if a.component not in resolved],
                   projectedHeaders=[a.identity for a, _ in mismatches if a.component in resolved],
                   verifiedCopy=False)
     if binding_map:

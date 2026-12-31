@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import zipfile
@@ -110,6 +111,21 @@ def convert(raw, fmt, width, height, levels, target):
         yield payload
 
 
+def check_blocks():
+    """Two BC1 blocks converted through the same path used for mobile assets."""
+    import struct
+    import texture2ddecoder
+
+    source = struct.pack("<HHIHHI", 0xf800, 0, 0, 0x001f, 0, 0)
+    payload, = convert(source, "DXT1", 8, 4, 1, "ETC2_RGBA8")
+    pixels = texture2ddecoder.decode_etc2a8(payload, 8, 4)
+    for i, (b, g, r, a) in enumerate(struct.iter_unpack("BBBB", pixels)):
+        high, low = (r, b) if i % 8 < 4 else (b, r)
+        if high < 230 or max(g, low) > 24 or a < 240:
+            raise ValueError("Unexpected ETC2 fixture")
+    return payload
+
+
 def cached(cache, raw, recipe):
     key = hashlib.sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()
     receipt = cache / (key + ".json")
@@ -188,6 +204,21 @@ def textures(root, cache):
                 outputBytes=sum(sum(item["sizes"]) for item in records), records=records)
 
 
+def shader_records(first, lengths):
+    """Bounds-check Unity 2021.3 program and parameter records across segments."""
+    if len(first) < 4 or not lengths or lengths[0] != len(first):
+        raise ValueError("missing shader directory")
+    count, = struct.unpack_from("<I", first)
+    end = 4 + 12 * count
+    if count == 0 or end > len(first):
+        raise ValueError("invalid shader directory size")
+    for offset, size, segment in struct.iter_unpack("<III", memoryview(first)[4:end]):
+        if (segment >= len(lengths) or not size or (segment == 0 and offset < end)
+                or offset + size > lengths[segment]):
+            raise ValueError("invalid shader record range")
+    return count
+
+
 def shader_contract(s):
     from lz4.block import decompress
     p = s.m_ParsedForm
@@ -196,20 +227,24 @@ def shader_contract(s):
                    for sub in p.m_SubShaders)
     blob = bytes(s.compressedBlob)
     platforms = set()
+    records = {}
     for platform, offsets, sizes, lengths in zip(s.platforms, s.offsets, s.compressedLengths,
                                                  s.decompressedLengths, strict=True):
         if not offsets or platform in platforms:
             raise ValueError("missing or duplicate shader platform data")
-        for offset, size, length in zip(offsets, sizes, lengths, strict=True):
+        for index, (offset, size, length) in enumerate(zip(offsets, sizes, lengths, strict=True)):
             if (offset < 0 or size <= 0 or offset + size > len(blob) or
                     not 0 < length <= 128 << 20):
                 raise ValueError("invalid shader chunk")
-            if len(decompress(blob[offset:offset+size], uncompressed_size=length)) != length:
+            raw = decompress(blob[offset:offset+size], uncompressed_size=length)
+            if len(raw) != length:
                 raise ValueError("invalid shader chunk length")
+            if index == 0:
+                records[platform] = shader_records(raw, lengths)
         platforms.add(platform)
     if not platforms:
         raise ValueError("missing shader platforms")
-    return p.m_Name, (properties, passes, frozenset(p.m_KeywordNames), platforms)
+    return p.m_Name, (properties, passes, frozenset(p.m_KeywordNames), platforms, records)
 
 
 def shaders(root, platform):
@@ -233,6 +268,7 @@ def compare_shaders(pc, android):
     left, right = shaders(pc, 19), shaders(android, 13)
     counts = Counter()
     differences = {}
+    totals = Counter()
     for name in sorted(left.keys() & right.keys()):
         a, b = left[name], right[name]
         for i, key in enumerate(("properties", "passes", "keywords")):
@@ -248,10 +284,11 @@ def compare_shaders(pc, android):
                 added=sorted(dst.keys() - src.keys()), removed=sorted(src.keys() - dst.keys()),
                 propertyOrderMatches=list(src) == list(dst),
                 passesMatch=a[1] == b[1], keywordChanges=len(a[2] ^ b[2]))
+        totals.update(b[4])
         counts["bothMobileBackends"] += int({9, 18} <= b[3])
         counts["desktopOnly"] += int(a[3] == {4})
     return dict(source=len(left), target=len(right), matchedNames=len(left.keys() & right.keys()),
-                **counts, differences=differences, absentOnAndroid=sorted(left.keys() - right.keys()),
+                **counts, androidRecordsByPlatform=dict(totals), differences=differences, absentOnAndroid=sorted(left.keys() - right.keys()),
                 onlyOnAndroid=sorted(right.keys() - left.keys()))
 
 

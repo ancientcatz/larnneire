@@ -18,13 +18,13 @@ cmp "$work/current.json" "$build/report.json"
 jar="$release/Classes/classes.jar"
 mkdir -p "$work/classes"
 "$player/OpenJDK/bin/javac" --release 8 -cp "$platform:$jar" -d "$work/classes" \
-  "$player/Source/com/unity3d/player/UnityPlayerActivity.java"
+  "$player/Source/com/unity3d/player/UnityPlayerActivity.java" android/player/*.java
 "$player/OpenJDK/bin/jar" cf "$work/activity.jar" -C "$work/classes" .
 d8 --release --lib "$platform" --min-api 33 --output "$stage" "$jar" "$work/activity.jar"
 aapt2 compile --dir "$player/Apk/res" -o "$work/res.zip"
 aapt2 link -I "$platform" --manifest android/player/AndroidManifest.xml -o "$stage/resources.ap_" "$work/res.zip"
 aapt2 dump badging "$stage/resources.ap_" > "$work/badging"
-grep -q "^launchable-activity: name='com.unity3d.player.UnityPlayerActivity'" "$work/badging"
+grep -q "^launchable-activity: name='io.github.ancientcatz.larnneire.donor.Report'" "$work/badging"
 for class in UnityPlayerActivity UnityPlayer; do
   grep -aFq "Lcom/unity3d/player/$class;" "$stage/classes.dex"
 done
@@ -47,4 +47,4 @@ done
 (cd "$stage" && sha256sum resources.ap_ classes.dex lib/arm64-v8a/*.so assets/bin/Data/Managed/*/* \
   "assets/bin/Data/unity default resources" assets/licenses/* > SHA256SUMS && sha256sum -c SHA256SUMS)
 echo "Private inputs staged in $stage"
-echo "No APK built. Missing matching Unity player settings, scene, scripts and compiled resources."
+echo "Shell only. No experimental data or APK included."

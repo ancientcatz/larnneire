@@ -2,7 +2,7 @@
 
 Larnneire is a Linux toolchain for bringing a PC copy of Elin to ARM64 Android. The first target is the Redmi 10C with Android 13, an Adreno 610 and 4 GB of RAM.
 
-**Elin is not playable yet.** The CLI can inspect a local installation, check its files and report compatibility information. The Android APK tests graphics and native code. It cannot launch the game.
+**Elin is not playable yet.** The CLI can inspect a local installation, check its files and report compatibility information. The diagnostics APK tests graphics and native code. The separate [stable integration](https://github.com/ancientcatz/larnneire/blob/docs/android-offline-362.md) builds a private ARM64 test package from local inputs. Device startup remains unverified.
 
 ## Try the CLI
 

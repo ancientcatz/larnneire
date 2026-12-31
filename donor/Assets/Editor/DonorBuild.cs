@@ -15,6 +15,8 @@ namespace Larnneire
         {
             if (Application.unityVersion != "2021.3.45f2")
                 throw new BuildFailedException("Unexpected editor " + Application.unityVersion);
+            if (typeof(ProbeScene).Assembly.GetName().Name != "Android")
+                throw new BuildFailedException("ProbeScene must belong to Android.dll");
             string output = Environment.GetEnvironmentVariable("LARNNEIRE_OUTPUT");
             if (string.IsNullOrEmpty(output) || !Path.IsPathRooted(output))
                 throw new BuildFailedException("Set an absolute LARNNEIRE_OUTPUT");
@@ -56,6 +58,11 @@ namespace Larnneire
             new GameObject("Probe").AddComponent<ProbeScene>();
             const string scenePath = "Assets/Probe.unity";
             if (!EditorSceneManager.SaveScene(scene, scenePath)) throw new BuildFailedException("Scene save failed");
+            var saved = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+            var roots = saved.GetRootGameObjects();
+            if (roots.Length != 1 || roots[0].name != "Probe" || !roots[0].activeSelf ||
+                roots[0].GetComponent<ProbeScene>() == null || !roots[0].GetComponent<ProbeScene>().enabled)
+                throw new BuildFailedException("Saved scene lost its active ProbeScene component");
             var report = BuildPipeline.BuildPlayer(new[] { scenePath }, output, BuildTarget.Android, BuildOptions.None);
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException("Android build failed: " + report.summary.result);

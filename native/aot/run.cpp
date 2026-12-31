@@ -4,6 +4,45 @@
 #include <unistd.h>
 #include <il2cpp-api.h>
 
+#ifdef AOT_APK
+#include <dlfcn.h>
+
+// Each app subprocess loads one packaged build. Both builds have the same SONAME.
+namespace packaged {
+#define RUNTIME_API(X) X(il2cpp_assembly_get_image) \
+    X(il2cpp_class_from_name) \
+    X(il2cpp_class_get_method_from_name) \
+    X(il2cpp_domain_assembly_open) \
+    X(il2cpp_domain_get) \
+    X(il2cpp_format_exception) \
+    X(il2cpp_init) \
+    X(il2cpp_method_get_flags) \
+    X(il2cpp_runtime_invoke) \
+    X(il2cpp_set_config_dir) \
+    X(il2cpp_set_data_dir) \
+    X(il2cpp_shutdown) \
+    X(il2cpp_string_chars) \
+    X(il2cpp_string_length)
+#define DECLARE(name) static decltype(&::name) name;
+RUNTIME_API(DECLARE)
+#undef DECLARE
+
+static bool load(const char *assembly) {
+    const char *lib = !strcmp(assembly, "Smoke.dll") ? "libsmoke.so" : "libdonor.so";
+    void *runtime = dlopen(lib, RTLD_NOW | RTLD_GLOBAL);
+    if (!runtime) {
+        fprintf(stderr, "Load failed: %s\n", dlerror());
+        return false;
+    }
+#define RESOLVE(name) if (!(name = reinterpret_cast<decltype(name)>(dlsym(runtime, #name)))) { \
+    fprintf(stderr, "Missing API %s\n", #name); return false; }
+    RUNTIME_API(RESOLVE)
+#undef RESOLVE
+#undef RUNTIME_API
+    return true;
+}
+#endif
+
 static int fail(int code, const char *stage) {
     fprintf(stderr, "FAIL %s (%d)\n", stage, code);
     return code;
@@ -29,16 +68,18 @@ static Il2CppObject *invoke(const Il2CppImage *image, const char *type, const ch
     return result;
 }
 
-static int check(const char *assembly) {
+static int check(const char *assembly, const char *test) {
     auto *domain = il2cpp_domain_get();
     auto *loaded = domain ? il2cpp_domain_assembly_open(domain, assembly) : nullptr;
     auto *image = loaded ? il2cpp_assembly_get_image(loaded) : nullptr;
     if (!image) return fail(4, "assembly");
     bool ok;
-    invoke(image, "AotSmoke", "Verify", 0, nullptr, ok);
-    if (!ok) return fail(5, "reflection");
-    puts("PASS reflection");
-    if (!strcmp(assembly, "Smoke.dll")) return 0;
+    if (strcmp(test, "noise")) {
+        invoke(image, "AotSmoke", "Verify", 0, nullptr, ok);
+        if (!ok) return fail(5, "reflection and expressions");
+        puts("PASS reflection and expressions");
+        if (!strcmp(assembly, "Smoke.dll") || !strcmp(test, "reflection")) return 0;
+    }
     int seed = 1337, level = -1;
     void *sample_args[] = {&seed, &level};
     auto *grid = invoke(image, "Noise", "Sample", 2, sample_args, ok);
@@ -63,10 +104,18 @@ static int check(const char *assembly) {
     return 0;
 }
 
-int main(int argc, char **argv) {
+static int run(int argc, char **argv) {
     setbuf(stdout, nullptr);
-    if (argc != 2 || (strcmp(argv[1], "Smoke.dll") && strcmp(argv[1], "Android.dll")))
+    const char *test = argc == 3 ? argv[2] : "all";
+    if ((argc != 2 && argc != 3) || (strcmp(argv[1], "Smoke.dll") && strcmp(argv[1], "Android.dll")))
         return fail(2, "expected Smoke.dll or Android.dll");
+    if (argc == 3 && strcmp(test, "reflection") &&
+        (strcmp(test, "noise") || strcmp(argv[1], "Android.dll")))
+        return fail(2, "invalid test mode");
+#ifdef AOT_APK
+    puts("LOAD IL2CPP");
+    if (!load(argv[1])) return fail(9, "library");
+#endif
     char data[4096];
     if (!getcwd(data, sizeof data) || strlen(data) + 6 > sizeof data ||
         access("Data/Metadata/global-metadata.dat", R_OK) ||
@@ -77,9 +126,23 @@ int main(int argc, char **argv) {
     il2cpp_set_config_dir(data);
     puts("INIT IL2CPP");
     if (!il2cpp_init("Larnneire")) return fail(3, "runtime initialization");
-    int status = check(argv[1]);
+    puts("PASS initialization");
+    int status = check(argv[1], test);
     puts("SHUTDOWN IL2CPP");
     il2cpp_shutdown();
+    puts("PASS shutdown");
     if (!status) puts("PASS standalone IL2CPP");
     return status;
+}
+
+#ifdef AOT_APK
+} // namespace packaged
+#endif
+
+int main(int argc, char **argv) {
+#ifdef AOT_APK
+    return packaged::run(argc, argv);
+#else
+    return run(argc, argv);
+#endif
 }

@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.ancientcatz.larnneire.aot" android:versionCode="2" android:versionName="0.2">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="33"/>
+    <application android:label="Larnneire AOT" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.NoActionBar" android:extractNativeLibs="true">
+        <activity android:name=".Main" android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

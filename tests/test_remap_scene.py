@@ -66,6 +66,30 @@ class HeaderProjectionTests(unittest.TestCase):
                            bytes.fromhex(r["scriptID"]), bytes.fromhex(layout))
         self.left, self.right = binding(r["sourceLayout"]), binding(r["targetLayout"])
 
+    def test_equal_layout_alone_is_insufficient(self):
+        from scripts.remap_scene import layout_issues
+        left = self.left
+        moved = replace(left, component=101, script=500)
+        self.assertEqual(layout_issues(left, moved), [])
+        self.assertEqual(layout_issues(left, self.right), ["layout"])
+        for changes, expected in [
+                (dict(script_id=bytes(16)), "script-id"),
+                (dict(properties=bytes(16)), "target-properties"),
+                (dict(identity=("Other", "", "WorldInspector")), "identity")]:
+            with self.subTest(changes=changes):
+                self.assertEqual(layout_issues(left, replace(moved, **changes)), [expected])
+        for bad in [b"", bytes(16), b"too short"]:
+            broken = replace(left, layout=bad, properties=bad, script_id=bad)
+            self.assertEqual(layout_issues(broken, broken),
+                             ["script-id", "source-properties", "target-properties"])
+
+    def test_execution_order_is_independent_of_layout(self):
+        from scripts.remap_scene import layout_issues, order_changes
+        other = replace(self.left, execution_order=10)
+        self.assertEqual(layout_issues(self.left, other), [])
+        change, = order_changes([(self.left, other)])
+        self.assertEqual((change["source"], change["target"]), (0, 10))
+
     def test_rule_is_narrow(self):
         from scripts.remap_scene import header_rule
         self.assertTrue(header_rule(self.pc, self.android, self.left, self.right))

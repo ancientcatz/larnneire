@@ -3,6 +3,31 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
+if (args.Length == 5 && args[0] == "--android-desktop-362")
+    return AndroidDesktop.Run(args[1], args[2], args[3], args[4]);
+
+if (args.Length is 2 or 3 && args[0] == "--startup-imports")
+    return StartupImports.Run(args[1], args.Length == 3 ? args[2] : null);
+
+if (args.Length == 4 && args[0] == "--scene-fields")
+    return SceneFields.Run(args[1], args[2], args[3]);
+
+if (args.Length == 4 && args[0] == "--engine-refs" && args[3] == "--with-ugui")
+    return EngineAudit.Run(args[1], args[2], false, true);
+
+if (args.Length == 3 && args[0] is "--engine-api" or "--engine-refs")
+    return EngineAudit.Run(args[1], args[2], args[0] == "--engine-api");
+
+if (args.Length == 2 && args[0] is "--startup" or "--startup-inventory")
+{
+    try { return StartupAudit.Run(args[1], args[0] == "--startup-inventory"); }
+    catch (Exception error) when (error is IOException or InvalidDataException or BadImageFormatException)
+    {
+        Console.Error.WriteLine(error.Message);
+        return 1;
+    }
+}
+
 if (args.Length >= 2 && args[0] == "--aot")
     return AotAudit.Run(args[1], args[2..]);
 

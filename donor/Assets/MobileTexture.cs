@@ -11,9 +11,12 @@ namespace Larnneire
             if (!SystemInfo.SupportsTextureFormat(format))
                 throw new NotSupportedException("ETC2 RGBA8");
             var shader = Resources.Load<Shader>("CheckTexture");
+            if (!shader) throw new InvalidOperationException("CheckTexture lookup failed");
+            Debug.Log("Larnneire shader " + shader.name + " passes=" + shader.passCount);
+            if (!shader.isSupported) throw new NotSupportedException("CheckTexture unsupported");
             var payload = Resources.Load<TextAsset>("CheckBlocks");
-            if (!shader || !shader.isSupported || !payload || payload.bytes.Length != 32)
-                throw new InvalidOperationException("Missing mobile shader or texture blocks");
+            if (!payload || payload.bytes.Length != 32)
+                throw new InvalidOperationException("CheckBlocks missing or wrong size");
             var previous = RenderTexture.active;
             var target = RenderTexture.GetTemporary(8, 4, 0, RenderTextureFormat.ARGB32);
             Texture2D input = null, output = null;
@@ -25,7 +28,10 @@ namespace Larnneire
                 input.LoadRawTextureData(payload.bytes);
                 input.Apply(false, true);
                 material = new Material(shader);
+                if (!material.HasProperty("_MainTex")) throw new InvalidOperationException("No _MainTex");
+                Debug.Log("Larnneire blit begin");
                 Graphics.Blit(input, target, material, 0);
+                Debug.Log("Larnneire blit returned");
                 RenderTexture.active = target;
                 output = new Texture2D(8, 4, TextureFormat.RGBA32, false);
                 output.ReadPixels(new Rect(0, 0, 8, 4), 0, 0, false);

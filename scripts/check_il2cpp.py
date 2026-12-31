@@ -9,12 +9,16 @@ import subprocess
 import sys
 
 
-def metadata(data, assembly):
+def validate_header(data):
     if len(data) < 256 or struct.unpack_from("<III", data) != (0xfab11baf, 31, 256):
         raise ValueError("expected Unity 2021.3.45f2 metadata v31")
     for offset, size in struct.iter_unpack("<II", data[8:256]):
         if size and (offset < 256 or offset + size > len(data)):
             raise ValueError("invalid metadata table bounds")
+
+
+def metadata(data, assembly):
+    validate_header(data)
     start, size = struct.unpack_from("<II", data, 24)
     strings = set(bytes(data[start:start+size]).split(b"\0"))
     required = {assembly.encode() + b".dll", b"AotSmoke", b"Verify", b"Sample",
@@ -23,22 +27,82 @@ def metadata(data, assembly):
         required.update((b"ProbeScene", b"MobileTexture", b"NoiseSmoke", b"Start"))
     if not required <= strings:
         raise ValueError("missing fixture metadata " + str(required - strings))
+    if assembly == "Android":
+        startup_binding(data, start, size)
 
 
-def invokers(module, table, names):
-    def entries(text, key):
-        pattern = r"\b" + key + r"\[(\d+)\]\s*=\s*\{([^{}]*)\};"
-        match = re.search(pattern, text)
-        if not match:
-            raise ValueError("missing generated table " + key)
-        values = [x.strip() for x in match[2].strip().rstrip(",").split(",")]
-        if len(values) != int(match[1]):
-            raise ValueError("wrong table length " + key)
-        return values
+def startup_binding(data, strings, length, cls_name=b"ProbeScene", method_name=b"Start",
+                    static=False, image_name=b"Android.dll", namespace_name=b"Larnneire",
+                    via_image=None):
+    """Follow image -> type -> method in Unity's v31 metadata."""
+    def name(index):
+        if index >= length:
+            raise ValueError("invalid metadata string index")
+        end = data.find(b"\0", strings + index, strings + length)
+        if end < 0:
+            raise ValueError("unterminated metadata string")
+        return data[strings + index:end]
 
-    pointers = entries(module, "s_methodPointers")
-    indices = entries(module, "s_InvokerIndices")
-    functions = entries(table, "g_Il2CppInvokerPointers")
+    def rows(header, stride, first=0, count=None):
+        offset, size = struct.unpack_from("<II", data, header)
+        total, remainder = divmod(size, stride)
+        if count is None:
+            count = total
+        if remainder or first + count > total:
+            raise ValueError("invalid metadata row range")
+        for index in range(first, first + count):
+            yield index, offset + index * stride
+
+    def unique(matches, label):
+        if len(matches) != 1:
+            raise ValueError("expected one " + label)
+        return matches[0]
+
+    images = []
+    forwards = []
+    for _, pos in rows(168, 40):
+        image, _, first, count = struct.unpack_from("<4I", data, pos)
+        if name(image) == image_name:
+            images.append((first, count))
+        if via_image and name(image) == via_image:
+            forwards.append(struct.unpack_from("<II", data, pos + 16))
+    types = []
+    for index, pos in rows(160, 88, *unique(images, image_name.decode() + " image")):
+        cls, namespace = struct.unpack_from("<II", data, pos)
+        if name(cls) == cls_name and name(namespace) == namespace_name:
+            types.append((index, *struct.unpack_from("<I24xH", data, pos + 36)))
+    owner, first, count = unique(types, namespace_name.decode() + "." + cls_name.decode() + " type")
+    if via_image:
+        # IL2CPP v31 stores exported type indices in the last header table.
+        exported = unique(forwards, via_image.decode() + " forwarding image")
+        targets = [struct.unpack_from("<I", data, pos)[0]
+                   for _, pos in rows(248, 4, *exported)]
+        if targets.count(owner) != 1:
+            raise ValueError(f"{via_image.decode()} does not uniquely forward {cls_name.decode()}")
+    starts = []
+    for _, pos in rows(48, 36, first, count):
+        method, declaring, flags, parameters = struct.unpack_from("<II20xH4xH", data, pos)
+        if (name(method) == method_name and declaring == owner
+                and bool(flags & 0x10) == static and not parameters):
+            starts.append(pos)
+    unique(starts, f"{cls_name.decode()}.{method_name.decode()}()")
+
+
+def generated_table(text, key):
+    pattern = r"\b" + key + r"\[(\d+)\]\s*=\s*\{([^{}]*)\};"
+    match = re.search(pattern, text)
+    if not match:
+        raise ValueError("missing generated table " + key)
+    values = [x.strip() for x in match[2].strip().rstrip(",").split(",")]
+    if len(values) != int(match[1]):
+        raise ValueError("wrong table length " + key)
+    return values
+
+
+def invokers(module, table, names, *, static_void=False):
+    pointers = generated_table(module, "s_methodPointers")
+    indices = generated_table(module, "s_InvokerIndices")
+    functions = generated_table(table, "g_Il2CppInvokerPointers")
     if len(pointers) != len(indices):
         raise ValueError("inconsistent method and invoker tables")
     for name in names:
@@ -48,6 +112,22 @@ def invokers(module, table, names):
         index = int(indices[slots[0]])
         if not 0 <= index < len(functions) or not functions[index].startswith("RuntimeInvoker_"):
             raise ValueError("unavailable runtime invoker " + name)
+        if static_void and not re.fullmatch(r"RuntimeInvoker_FalseVoid_t[0-9A-F]{40}", functions[index]):
+            raise ValueError("wrong startup invoker signature " + name)
+
+
+def engine_bindings(cpp, data):
+    """Check the pinned Android player's early MonoManager calls before packaging."""
+    validate_header(data)
+    start, length = struct.unpack_from("<II", data, 24)
+    calls = []
+    for cls, method in (("UnhandledExceptionHandler", "RegisterUECatcher"),
+                        ("UnitySynchronizationContext", "InitializeSynchronizationContext")):
+        startup_binding(data, start, length, cls.encode(), method.encode(), True,
+                        b"UnityEngine.CoreModule.dll", b"UnityEngine", via_image=b"UnityEngine.dll")
+        calls.append(cls + "_" + method)
+    invokers((cpp / "UnityEngine.CoreModule_CodeGen.c").read_text(),
+             (cpp / "Il2CppInvokerTable.cpp").read_text(), calls, static_void=True)
 
 
 def inspect(root, assembly, readelf):
@@ -79,7 +159,7 @@ def inspect(root, assembly, readelf):
         raise ValueError("missing generated method")
     calls = ["AotSmoke_Verify"]
     if assembly == "Android":
-        calls.extend(["Noise_Sample", "Noise_Digest", "NoiseSmoke_Verify"])
+        calls.extend(["Noise_Sample", "Noise_Digest", "NoiseSmoke_Verify", "ProbeScene_Start"])
     invokers((root / "cpp" / (assembly + "_CodeGen.c")).read_text(),
              (root / "cpp/Il2CppInvokerTable.cpp").read_text(), calls)
     files = [lib, meta, data / "Resources/mscorlib.dll-resources.dat"]

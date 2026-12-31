@@ -73,12 +73,33 @@ class CodecTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     list(mobile.convert(src, "DXT1", 4, 4, levels, "ETC2_RGBA8"))
 
+    def test_shader_segments(self):
+        directory = struct.pack("<4I", 1, 0, 4, 1)
+        self.assertEqual(mobile.shader_records(directory, [16, 4]), 1)
+        for args in [(0, 0, 4, 1), (2, 0, 4, 1), (1, 0, 1, 0), (1, 0, 0, 1),
+                     (1, 1, 4, 1), (1, 0, 1, 2)]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                mobile.shader_records(struct.pack("<4I", *args), [16, 4])
+
+    def test_installed_shader_directories(self):
+        import UnityPy
+        from collections import Counter
+        path = Path(".local/unity/AndroidPlayer/Data/unity default resources")
+        if not path.is_file():
+            self.skipTest("Android player data unavailable")
+        counts = Counter()
+        for obj in UnityPy.load(str(path)).objects:
+            if obj.type.name == "Shader":
+                counts.update(mobile.shader_contract(obj.read())[1][4])
+        self.assertEqual(counts, {5: 18, 9: 41, 18: 46})
+
     def test_shader_chunks(self):
         from lz4.block import compress
-        blob = compress(b"test", store_size=False)
+        raw = struct.pack("<4I", 1, 16, 4, 0) + b"test"
+        blob = compress(raw, store_size=False)
         form = Obj(m_Name="Simple", m_PropInfo=Obj(m_Props=[]), m_SubShaders=[], m_KeywordNames=[])
         shader = Obj(m_ParsedForm=form, compressedBlob=blob, platforms=[9], offsets=[[0]],
-                     compressedLengths=[[len(blob)]], decompressedLengths=[[4]])
+                     compressedLengths=[[len(blob)]], decompressedLengths=[[len(raw)]])
         self.assertEqual(mobile.shader_contract(shader)[1][3], {9})
         shader.offsets = [[1]]
         with self.assertRaises(ValueError):

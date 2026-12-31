@@ -9,39 +9,7 @@
 #include <vector>
 #include "vulkan/probe.h"
 
-static std::string gles() {
-  EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-  if (!eglInitialize(d, nullptr, nullptr))
-    return "eglInitialize failed";
-  EGLint a[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE,
-                EGL_OPENGL_ES3_BIT, EGL_NONE};
-  EGLint size[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
-  EGLint opts[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-  EGLConfig cfg;
-  EGLint count = 0;
-  std::ostringstream out;
-  if (eglChooseConfig(d, a, &cfg, 1, &count) && count) {
-    auto s = eglCreatePbufferSurface(d, cfg, size);
-    auto c = eglCreateContext(d, cfg, EGL_NO_CONTEXT, opts);
-    if (s && c && eglMakeCurrent(d, s, s, c)) {
-      out << glGetString(GL_RENDERER) << " " << glGetString(GL_VERSION);
-      glClearColor(1, 0, 0, 1);
-      glClear(GL_COLOR_BUFFER_BIT);
-      unsigned char pixel[4] = {};
-      glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
-      out << " red readback=" << int(pixel[0]) << " error=" << glGetError();
-      eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-    } else
-      out << "EGL context failed " << eglGetError();
-    if (c)
-      eglDestroyContext(d, c);
-    if (s)
-      eglDestroySurface(d, s);
-  } else
-    out << "No GLES 3 pbuffer configuration";
-  eglTerminate(d);
-  return out.str();
-}
+#include "gles.h"
 
 static std::string vulkan(const char *hooks, const char *dir,
                           const char *name) {

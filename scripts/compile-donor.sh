@@ -18,4 +18,4 @@ compile() {
 }
 compile "$android/Variations/il2cpp/Managed" Android donor/Assets/*.cs
 compile "$data/Managed/UnityEngine" Editor -r:"$data/Managed/UnityEngine/UnityEditor.CoreModule.dll" \
-  donor/Assets/*.cs donor/Assets/Editor/*.cs
+  -r:out/donor-api/Android.dll donor/Assets/Editor/*.cs

@@ -8,10 +8,10 @@ import sys
 
 if __package__:
     from .mobile_assets import asset_file, SHARED
-    from .remap_scene import load, match, read_scene, project_header
+    from .remap_scene import load, match, read_scene, project_header, layout_issues, order_changes
 else:
     from mobile_assets import asset_file, SHARED
-    from remap_scene import load, match, read_scene, project_header
+    from remap_scene import load, match, read_scene, project_header, layout_issues, order_changes
 
 
 def project(left, right, check):
@@ -59,24 +59,27 @@ def identities(root, wanted, expected):
         return result
 
 
-def managed_changes(pc, src, dst, pairs, check):
+def managed_changes(pc, src, dst, pairs, check, *, linked=None):
     from UnityPy.enums import ClassIDType
     from UnityPy.helpers.Tpk import get_typetree_node
     from UnityPy.helpers.TypeTreeGenerator import TypeTreeGenerator
 
     generator = TypeTreeGenerator(src.unity_version)
-    folder = pc / "Elin_Data/Managed"
-    if folder.is_symlink() or not folder.is_dir():
-        raise ValueError("need a local Managed directory")
-    for dll in sorted(folder.glob("*.dll")):
-        if dll.is_symlink() or not dll.is_file():
-            raise ValueError("linked or special assembly")
-        generator.load_dll(dll.read_bytes())
+    folders = linked if linked is not None else [pc / "Elin_Data/Managed"]
+    loaded = set()
+    for folder in folders:
+        if folder.is_symlink() or not folder.is_dir():
+            raise ValueError("need a local Managed directory")
+        for dll in sorted(folder.glob("*.dll")):
+            if dll.is_symlink() or not dll.is_file() or dll.name in loaded:
+                raise ValueError("linked, special or duplicate assembly")
+            loaded.add(dll.name)
+            generator.load_dll(dll.read_bytes())
 
     script_file = [e.path for e in src.externals].index("globalgamemanagers.assets") + 1
     differences = []
     for a, b in pairs:
-        if (a.layout != b.layout or not any(a.layout)) and not project_header(src, dst, a, b):
+        if layout_issues(a, b) and not project_header(src, dst, a, b):
             raise ValueError("unknown managed layout")
         obj, target = src.objects[a.component], dst.objects[b.component]
         assembly, namespace, name = a.identity
@@ -142,7 +145,7 @@ def audit(pc, apk, managed=False):
             raise ValueError("unexplained native object bytes")
         changed[obj.type.name] += 1
 
-    report = dict(verifiedNativeChanges=dict(changed), nativeReferences=dict(uses),
+    report = dict(executionOrderChanges=order_changes(pairs), verifiedNativeChanges=dict(changed), nativeReferences=dict(uses),
                   managedPayloadDifferences=sum(x.payload != y.payload for x, y in pairs))
     if managed:
         uses.clear()

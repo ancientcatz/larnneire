@@ -24,11 +24,14 @@ namespace Larnneire
 
         private void Start()
         {
+            Debug.Log("Larnneire ProbeScene.Start");
+            if (!StartupProbe.Initialized) Debug.LogError("Larnneire startup callback missing");
             Application.targetFrameRate = 30;
             storage = Application.persistentDataPath;
             driver = SystemInfo.graphicsDeviceType + " / " + SystemInfo.graphicsDeviceName;
             Debug.Log("Larnneire graphics " + driver + " " + SystemInfo.graphicsDeviceVersion +
                       " unity=" + Application.unityVersion);
+            Check("ETC2 shader", MobileTexture.Verify);
             var camera = new GameObject("Probe camera").AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.04f, 0.08f, 0.12f);
@@ -36,7 +39,6 @@ namespace Larnneire
             texture.filterMode = FilterMode.Point;
             Application.lowMemory += LowMemory;
             Check("AOT", AotSmoke.Verify);
-            Check("ETC2 shader", MobileTexture.Verify);
             Select(1);
         }
 
